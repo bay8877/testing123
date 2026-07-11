@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spin &amp; Win</title>
+  <style>
+    :root { color-scheme:light dark; --background:Canvas; --foreground:CanvasText; --card:Canvas; --card-foreground:CanvasText; --border:color-mix(in srgb, CanvasText 22%, Canvas); --input:Canvas; --primary:AccentColor; --primary-foreground:AccentColorText; --secondary:color-mix(in srgb, AccentColor 14%, Canvas); --secondary-foreground:CanvasText; --muted:color-mix(in srgb, CanvasText 15%, Canvas); --viz-series-1:color-mix(in srgb, AccentColor 72%, Canvas); --viz-series-2:color-mix(in srgb, AccentColor 58%, Canvas); --viz-series-3:color-mix(in srgb, AccentColor 45%, Canvas); --viz-series-4:color-mix(in srgb, AccentColor 35%, Canvas); --viz-series-5:color-mix(in srgb, AccentColor 24%, Canvas); }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:24px; background:var(--background); color:var(--foreground); font-family:system-ui, sans-serif; }
+    #spin-win-game { --wheel-size:min(58vw, 390px); max-width:860px; margin:auto; }
+    .spin-layout { display:grid; grid-template-columns:minmax(280px, 1fr) minmax(220px, .72fr); align-items:center; gap:1.5rem; }
+    .wheel-area { position:relative; width:var(--wheel-size); max-width:100%; margin:auto; }
+    canvas { width:100%; height:auto; display:block; }
+    .pointer { position:absolute; left:50%; top:-2px; transform:translateX(-50%); width:0; height:0; border-left:15px solid transparent; border-right:15px solid transparent; border-top:28px solid var(--foreground); z-index:1; }
+    .wheel-spin { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); z-index:2; }
+    .game-side { display:grid; gap:.8rem; }
+    .result { min-height:3rem; display:grid; place-items:center; text-align:center; padding:.7rem; font-weight:500; background:var(--secondary); color:var(--secondary-foreground); border:1px solid var(--border); border-radius:.5rem; }
+    .prize-editor { display:grid; grid-template-columns:78px 1fr; align-items:center; gap:.35rem .55rem; }
+    .form-label { font-weight:500; }
+    .form-control { width:100%; padding:.55rem .65rem; border:1px solid var(--border); border-radius:.35rem; color:var(--foreground); background:var(--input); font:inherit; }
+    .btn { appearance:none; padding:.58rem .9rem; border:1px solid var(--border); border-radius:.4rem; background:var(--secondary); color:var(--secondary-foreground); font:inherit; font-weight:500; cursor:pointer; }
+    .btn-primary { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); }
+    .btn:disabled { cursor:wait; opacity:.65; }
+    .text-muted { margin:0; color:color-mix(in srgb, CanvasText 65%, Canvas); }
+    .text-small { font-size:.875rem; }
+    .winner-dialog { background-color:var(--background); color:var(--foreground); border:1px solid var(--border); border-radius:.65rem; opacity:1; }
+    .winner-dialog::backdrop { background:color-mix(in srgb, CanvasText 45%, transparent); }
+    .winner-dialog form { display:grid; gap:.7rem; min-width:min(300px, 78vw); }
+    .winner-dialog h2, .winner-dialog p { margin:0; }
+    .celebration { width:100%; max-width:300px; justify-self:center; overflow:visible; }
+    .celebration .ribbon { stroke:var(--viz-series-2); }
+    .celebration .balloon-one { fill:var(--viz-series-1); }
+    .celebration .balloon-two { fill:var(--viz-series-3); }
+    .celebration .balloon-three { fill:var(--viz-series-5); }
+    @media (max-width:580px) { body { padding:16px; } #spin-win-game { --wheel-size:min(88vw, 380px); } .spin-layout { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main id="spin-win-game" aria-label="Spin and win icebreaker game">
+    <div class="spin-layout">
+      <div class="wheel-area">
+        <div class="pointer" aria-hidden="true"></div>
+        <canvas id="prize-wheel" width="420" height="420" role="img" aria-label="Six-part prize wheel with five prizes and one try again later segment"></canvas>
+        <div class="wheel-spin"><button class="btn btn-primary" id="spin-button" type="button">Spin</button></div>
+      </div>
+      <div class="game-side">
+        <div class="result" aria-live="polite" id="result">Ready to spin?</div>
+        <div class="prize-editor" aria-label="Edit wheel prizes">
+          <label class="form-label" for="prize-1">Prize 1</label><input class="form-control" id="prize-1" value="Coffee voucher" maxlength="26">
+          <label class="form-label" for="prize-2">Prize 2</label><input class="form-control" id="prize-2" value="Mystery snack" maxlength="26">
+          <label class="form-label" for="prize-3">Prize 3</label><input class="form-control" id="prize-3" value="Team shout-out" maxlength="26">
+          <label class="form-label" for="prize-4">Prize 4</label><input class="form-control" id="prize-4" value="Lunch treat" maxlength="26">
+          <label class="form-label" for="prize-5">Prize 5</label><input class="form-control" id="prize-5" value="Gift card" maxlength="26">
+        </div>
+        <p class="text-muted text-small">One “Try Again Later” slot is always included.</p>
+      </div>
+    </div>
+    <dialog class="winner-dialog" id="winner-dialog" aria-labelledby="winner-title">
+      <form method="dialog" id="winner-form">
+        <h2 id="winner-title">Congratulations!</h2>
+        <svg class="celebration" viewBox="0 0 300 88" role="img" aria-label="Celebratory balloons and ribbon">
+          <path class="ribbon" d="M18 65 C55 12, 96 94, 140 47 S227 8, 284 38" fill="none" stroke-width="9" stroke-linecap="round"/>
+          <g class="balloon-one"><ellipse cx="78" cy="31" rx="17" ry="21"/><path d="M78 52 L74 63 L82 63 Z"/><path d="M78 63 C83 73, 73 78, 81 86" fill="none" stroke="currentColor" stroke-width="1.5"/></g>
+          <g class="balloon-two"><ellipse cx="132" cy="23" rx="15" ry="19"/><path d="M132 42 L128 52 L136 52 Z"/><path d="M132 52 C125 65, 141 72, 132 86" fill="none" stroke="currentColor" stroke-width="1.5"/></g>
+          <g class="balloon-three"><ellipse cx="202" cy="35" rx="18" ry="22"/><path d="M202 57 L198 67 L206 67 Z"/><path d="M202 67 C210 74, 197 79, 205 86" fill="none" stroke="currentColor" stroke-width="1.5"/></g>
+        </svg>
+        <p id="winner-message"></p>
+        <label class="form-label" for="winner-name">Name</label>
+        <input class="form-control" id="winner-name" name="name" autocomplete="name" required>
+        <label class="form-label" for="winner-contact">Contact</label>
+        <input class="form-control" id="winner-contact" name="contact" autocomplete="tel" placeholder="Phone or email" required>
+        <button class="btn btn-primary" type="submit">Submit details</button>
+      </form>
+    </dialog>
+  </main>
+  <script>
+  (() => {
+    const root = document.getElementById('spin-win-game');
+    const canvas = root.querySelector('#prize-wheel');
+    const ctx = canvas.getContext('2d');
+    const button = root.querySelector('#spin-button');
+    const result = root.querySelector('#result');
+    const winnerDialog = root.querySelector('#winner-dialog');
+    const winnerMessage = root.querySelector('#winner-message');
+    const winnerForm = root.querySelector('#winner-form');
+    const fields = [1,2,3,4,5].map(n => root.querySelector('#prize-' + n));
+    let rotation = 0, spinning = false;
+    const labels = () => [...fields.map(field => field.value.trim() || 'Prize'), 'Try Again Later'];
+    const color = value => getComputedStyle(root).getPropertyValue(value).trim();
+    function draw() {
+      const size = canvas.width, c = size / 2, r = c - 10, slice = Math.PI * 2 / 6;
+      const palette = ['--viz-series-1','--viz-series-2','--viz-series-3','--viz-series-4','--viz-series-5','--muted'].map(color);
+      const text = color('--foreground'), border = color('--border');
+      ctx.clearRect(0, 0, size, size); ctx.save(); ctx.translate(c, c); ctx.rotate(rotation);
+      labels().forEach((label, i) => {
+        const start = -Math.PI / 2 + i * slice;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, start, start + slice); ctx.closePath();
+        ctx.globalAlpha = i === 5 ? .72 : .84; ctx.fillStyle = palette[i]; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = border; ctx.lineWidth = 2; ctx.stroke();
+        ctx.save(); ctx.rotate(start + slice / 2); ctx.translate(r * .61, 0); ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = text; ctx.font = '500 17px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const words = label.split(' '), lines = []; let current = '';
+        words.forEach(word => { const trial = (current + ' ' + word).trim(); if (ctx.measureText(trial).width > 112 && current) { lines.push(current); current = word; } else { current = trial; } }); lines.push(current);
+        lines.slice(0, 2).forEach((line, j) => ctx.fillText(line, 0, (j - (lines.length - 1) / 2) * 19)); ctx.restore();
+      });
+      ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fillStyle = color('--card'); ctx.fill(); ctx.strokeStyle = border; ctx.stroke(); ctx.restore();
+    }
+    function spin() {
+      if (spinning) return;
+      spinning = true; button.disabled = true; result.textContent = 'Spinning…';
+      const winningIndex = Math.floor(Math.random() * 6), slice = Math.PI * 2 / 6, target = -(winningIndex * slice + slice / 2);
+      const start = rotation, delta = Math.PI * 2 * (7 + Math.floor(Math.random() * 3)) + ((target - start) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2), duration = 3400, started = performance.now();
+      const frame = now => { const t = Math.min(1, (now - started) / duration), eased = 1 - Math.pow(1 - t, 4); rotation = start + delta * eased; draw(); if (t < 1) requestAnimationFrame(frame); else { spinning = false; button.disabled = false; const prize = labels()[winningIndex]; if (prize === 'Try Again Later') result.textContent = 'Try again later — your next spin could be the one!'; else { result.textContent = '🎉 You won: ' + prize + '!'; winnerMessage.textContent = 'You won ' + prize + '. Please enter your details to claim it.'; winnerDialog.showModal(); } }; };
+      requestAnimationFrame(frame);
+    }
+    fields.forEach(field => field.addEventListener('input', draw));
+    winnerForm.addEventListener('submit', () => { result.textContent = 'Thanks! Your prize details have been recorded.'; });
+    button.addEventListener('click', spin); draw();
+  })();
+  </script>
+</body>
+</html>
